@@ -4,22 +4,22 @@ Dibuang teks bukan bahasa Indonesia: 966
 Dibuang duplikat dengan label bertentangan: 228
 Dibuang duplikat: 5666
 
-TOTAL BERSIH: 76134  (hoaks=1: 37044, valid=0: 39090)
+TOTAL BERSIH: 76134  (valid=1: 39090, hoaks=0: 37044)
 Split: train=60914, val=7616, test=7604
 
 Per sumber:
-label                     0      1
+label                      0     1
 source                            
-azis_antaranews        4066      0
-azis_detik             3575      0
-azis_kompas            4498      0
-azis_turnbackhoax         0  11606
-hoaxnews_irfanqs        147    108
-idnhoaxcorpus_twitter   633   2712
-komdigi_judul             0   4068
-linkgish_cnn           7226      0
-linkgish_kompas        3828      0
-linkgish_tempo         6489      0
-linkgish_turnbackhoax     0   8457
-political_hoax_local   8030   6801
-satria_data_2020        598   3292
+azis_antaranews            0  4066
+azis_detik                 0  3575
+azis_kompas                0  4498
+azis_turnbackhoax      11606     0
+hoaxnews_irfanqs         108   147
+idnhoaxcorpus_twitter   2712   633
+komdigi_judul           4068     0
+linkgish_cnn               0  7226
+linkgish_kompas            0  3828
+linkgish_tempo             0  6489
+linkgish_turnbackhoax   8457     0
+political_hoax_local    6801  8030
+satria_data_2020        3292   598
