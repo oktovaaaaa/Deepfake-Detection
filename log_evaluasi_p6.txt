@@ -1,0 +1,123 @@
+Device: cuda
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 42565.48it/s]
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights: 100%|██████████| 199/199 [00:00<00:00, 29489.35it/s]
+
+=== RINGKASAN EVALUASI PROGRESS 6 ===
+{
+  "metrics_extra": {
+    "TF-IDF + SVM": {
+      "TP_hoaks": 3622,
+      "FP_valid_dikira_hoaks": 172,
+      "FN_hoaks_lolos": 79,
+      "TN_valid": 3731,
+      "accuracy": 0.967,
+      "f1_macro": 0.967,
+      "f1_hoaks": 0.9665,
+      "mcc": 0.9343,
+      "pr_auc_hoaks": 0.9871,
+      "roc_auc": 0.9915
+    },
+    "IndoBERT": {
+      "TP_hoaks": 3612,
+      "FP_valid_dikira_hoaks": 101,
+      "FN_hoaks_lolos": 89,
+      "TN_valid": 3802,
+      "accuracy": 0.975,
+      "f1_macro": 0.975,
+      "f1_hoaks": 0.9744,
+      "mcc": 0.95,
+      "pr_auc_hoaks": 0.9936,
+      "roc_auc": 0.9952
+    },
+    "IndoBERT + BiLSTM": {
+      "TP_hoaks": 3609,
+      "FP_valid_dikira_hoaks": 97,
+      "FN_hoaks_lolos": 92,
+      "TN_valid": 3806,
+      "accuracy": 0.9751,
+      "f1_macro": 0.9751,
+      "f1_hoaks": 0.9745,
+      "mcc": 0.9503,
+      "pr_auc_hoaks": 0.9946,
+      "roc_auc": 0.9956
+    }
+  },
+  "mcnemar_bilstm_vs_svm": {
+    "n01": 81,
+    "n10": 143,
+    "stat": 16.6116,
+    "p_value": 4.6e-05
+  },
+  "mcnemar_bilstm_vs_indobert": {
+    "n01": 58,
+    "n10": 59,
+    "stat": 0.0,
+    "p_value": 1.0
+  },
+  "total_salah_bilstm": 189,
+  "total_uji": 7604,
+  "svm_top_hoaks": [
+    "penjelasan",
+    "penjelasan beredar",
+    "penjelasan akun",
+    "arsip",
+    "berita",
+    "edukasi",
+    "kutipan",
+    "2024",
+    "narasi",
+    "penjelasan fakta"
+  ],
+  "svm_top_valid": [
+    "yang",
+    "kata",
+    "politik",
+    "tersebut",
+    "dalam",
+    "hingga",
+    "2026",
+    "2023",
+    "2022",
+    "ia"
+  ],
+  "bilstm_top_hoaks": [
+    "foto",
+    "video",
+    "penjelasan",
+    "akun",
+    "indonesia",
+    "beredar",
+    "sebuah",
+    "unggahan",
+    "lagi",
+    "ancang"
+  ],
+  "bilstm_top_valid": [
+    "kata",
+    "scroll",
+    "politik",
+    "mengatakan",
+    "jakarta",
+    "jokowi",
+    "advertisement",
+    "dia",
+    "akun",
+    "pemilu"
+  ]
+}
+
+=== EFISIENSI MODEL ===
+            model  jumlah_parameter  ukuran_mb             waktu_latih latensi_gpu_ms  latensi_cpu_ms throughput_gpu
+     TF-IDF + SVM            300001       14.4                14.7 dtk              -           0.082              -
+         IndoBERT         124442882      474.8     ~27,0 mnt (5 epoch)           3.45         341.090          290.0
+IndoBERT + BiLSTM         126544642      482.8 ~23,5 mnt (4 epoch, ES)           4.28        1011.980          233.5
+
+=== KATEGORI KESALAHAN ===
+                                            kategori  jumlah  persentase
+                  Teks sangat pendek / minim konteks      52        27.5
+          Label tampak tidak konsisten (label noise)      45        23.8
+           Lainnya (konteks faktual / bahasa ambigu)      43        22.8
+                    Judul clickbait atau sensasional      24        12.7
+                         Satire, opini, atau kutipan      13         6.9
+Sisa penanda sumber / fact-check yang belum terhapus      12         6.3
