@@ -12,6 +12,7 @@ dengan membandingkan model klasik, IndoBERT, dan model hybrid **IndoBERT + BiLST
 │   ├── gabung_dataset_v2.py         # dataset versi 2 (label & kebocoran diperbaiki) -> merged_v2/
 │   ├── training_deteksi_hoaks.py    # training & evaluasi semua model (Python)
 │   ├── training_v2.py               # training & evaluasi dataset versi 2
+│   ├── grafik_v2.py                 # grafik dari hasil training_v2.py
 │   └── training_deteksi_hoaks.ipynb # isi sama, versi notebook
 ├── Dataset Certan Fake News/
 │   ├── merged/                      # versi 1: train.csv, val.csv, test.csv, ringkasan.txt
@@ -93,8 +94,14 @@ python training/training_v2.py --cek     # uji cepat, pastikan semua jalan
 tmux new -s hoaks_v2
 python -u training/training_v2.py 2>&1 | tee training/hasil_training/log_v2.txt
 ```
-Hasil ada di `training/hasil_training/v2/`: rata-rata 3 seed, recall valid dan hoaks, serta uji lintas sumber.
+Skrip ini lebih dulu memilih learning rate (1e-5, 2e-5, 3e-5) untuk IndoBERT dan IndoBERT + BiLSTM dengan cara yang sama,
+memakai data validasi. Hyperparameter lain mengikuti hasil E3.
+
+Hasil ada di `training/hasil_training/v2/`: `tuning_lr.csv`, rata-rata 3 seed, recall valid dan hoaks, serta uji lintas sumber.
 Kalau terputus, jalankan perintah yang sama; bagian yang sudah selesai dilewati.
+
+Grafik (kurva training, tuning, perbandingan model, confusion matrix, ROC/PR, lintas sumber) dibuat otomatis di
+`training/hasil_training/v2/grafik/`. Untuk membuat ulang tanpa training: `python training/grafik_v2.py`.
 
 **Google Colab:** upload folder `merged` ke `MyDrive/certan/merged`, buka `training/training_deteksi_hoaks.ipynb`,
 pilih runtime GPU, lalu *Run all*.

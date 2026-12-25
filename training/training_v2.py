@@ -1,6 +1,8 @@
 """
 Training & evaluasi untuk dataset versi 2 (merged_v2/).
 
+  Tuning  Grid search kecil learning rate untuk IndoBERT dan IndoBERT + BiLSTM (ruang & cara sama),
+          dipilih dari data validasi, lalu dipakai di E1 dan E2
   E1  Perbandingan model: panjang teks, TF-IDF + LogReg, TF-IDF + SVM, IndoBERT, IndoBERT + BiLSTM
       -> dinilai di test biasa DAN di uji_klaim.csv (hasil utama)
   E2  Uji lintas sumber: satu sumber (beserta teks mirip dari sumber lain) dikeluarkan dari
@@ -18,8 +20,9 @@ Kalau terputus, jalankan perintah yang sama: bagian yang sudah selesai dilewati.
 pengaturan berubah, bagian itu otomatis dilatih ulang.
 
 Hasil: training/hasil_training/v2/
-    ringkasan_e1.csv, ringkasan_e2.csv, akurasi_per_sumber.csv, selisih_model.csv
+    tuning_lr.csv, ringkasan_e1.csv, ringkasan_e2.csv, akurasi_per_sumber.csv, selisih_model.csv
     run/*.json, prediksi/*.csv, indobert.pt, indobert_bilstm.pt (seed pertama)
+    grafik/*.png (dibuat grafik_v2.py, bisa dijalankan ulang tanpa training)
 """
 import argparse
 import gc
@@ -31,6 +34,8 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+# tanpa ini, transformers 5.x menghubungi Hugging Face tiap ganti mode train/eval di GPU: lambat, lalu error 429
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
 
 import numpy as np
 import pandas as pd
@@ -38,8 +43,9 @@ import torch
 import torch.nn as nn
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, matthews_corrcoef, precision_score,
-                             recall_score, roc_auc_score)
+from sklearn.metrics import (accuracy_score, average_precision_score, f1_score, log_loss, matthews_corrcoef,
+                             precision_score, recall_score, roc_auc_score)
+from sklearn.model_selection import train_test_split
 from sklearn.svm import LinearSVC
 from torch.utils.data import DataLoader
 from transformers import AutoModel, AutoTokenizer, get_linear_schedule_with_warmup
@@ -48,9 +54,10 @@ from eksperimen_e2_e4_e5 import IndoBERTBiLSTM, predict_proba, set_seed
 
 BASE = Path(__file__).resolve().parent
 MODEL_NAME = os.environ.get("HOAKS_MODEL", "indobenchmark/indobert-base-p1")
-# lr, batch, hidden, dropout = konfigurasi terpilih E3 (Progress 6)
+# batch, hidden, dropout = konfigurasi terpilih E3 (Progress 6); lr_bert diganti hasil tuning di bawah
 HP = {"max_len": 256, "epochs": 5, "patience": 2, "lr_bert": 2e-5, "lr_head": 1e-3, "warmup": 0.1,
       "batch_size": 32, "dropout": 0.1, "lstm_hidden": 256}
+TUNING = {"lr_bert": [1e-5, 2e-5, 3e-5], "epochs": 2, "maks_latih": 12_000}
 SUMBER_E2 = ["political_hoax_local", "linkgish_turnbackhoax", "idnhoaxcorpus_twitter", "hoaxnews_irfanqs"]
 METRIK = ["macro_f1", "accuracy", "recall_valid", "recall_hoaks", "precision_hoaks", "f1_hoaks", "mcc",
           "pr_auc_hoaks", "roc_auc"]
@@ -135,7 +142,7 @@ TRANSFORMER = {
 
 class Pelatih:
     def __init__(self, hp):
-        self.hp = hp
+        self.max_len = hp["max_len"]
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.amp = self.device.type == "cuda"
         self.tok = AutoTokenizer.from_pretrained(MODEL_NAME)
@@ -147,7 +154,7 @@ class Pelatih:
         print(f"Perangkat: {nama} | micro batch {self.micro} x akumulasi {self.accum}")
 
     def loader(self, df, latih=False, seed=0):
-        enc = self.tok(df.text.tolist(), truncation=True, max_length=self.hp["max_len"])
+        enc = self.tok(df.text.tolist(), truncation=True, max_length=self.max_len)
         data = [{**{k: enc[k][i] for k in enc}, "labels": int(y)} for i, y in enumerate(df.label)]
         return DataLoader(data, batch_size=self.micro if latih else self.micro * 2, shuffle=latih,
                           generator=torch.Generator().manual_seed(seed),
@@ -156,8 +163,7 @@ class Pelatih:
     def skor(self, model, loader):
         return predict_proba(model, loader, self.device, self.amp)[1]
 
-    def latih(self, buat, tr, va, seed, tag):
-        hp = self.hp
+    def latih(self, buat, hp, tr, va, seed, tag):
         set_seed(seed)
         model = buat(hp).to(self.device)
         dl, dl_val, y_val = self.loader(tr, True, seed), self.loader(va), va.label.to_numpy()
@@ -185,7 +191,7 @@ class Pelatih:
                     logit = model(**b)
                 loss = rugi(logit.float(), y) / self.accum
                 scaler.scale(loss).backward()
-                jumlah += loss.item() * self.accum
+                jumlah += loss.detach().item() * self.accum
                 if langkah % self.accum == 0 or langkah == len(dl):
                     scaler.unscale_(opt)
                     nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -199,9 +205,11 @@ class Pelatih:
                     lama = time.time() - t0
                     print(f"  [{tag}] epoch {ep} {langkah}/{len(dl)} loss {jumlah / langkah:.4f} | "
                           f"sisa epoch ~{lama / langkah * (len(dl) - langkah) / 60:.1f} mnt")
-            f1 = f1_score(y_val, self.skor(model, dl_val) >= 0.5, average="macro")
-            riwayat.append({"epoch": ep, "loss": jumlah / len(dl), "val_macro_f1": f1})
-            print(f"  [{tag}] epoch {ep}: loss {jumlah / len(dl):.4f} val_macro_f1 {f1:.4f} "
+            p_val = self.skor(model, dl_val)
+            f1 = f1_score(y_val, p_val >= 0.5, average="macro")
+            rugi_val = log_loss(y_val, p_val, sample_weight=bobot.cpu().numpy()[y_val])  # bobot kelas = loss latih
+            riwayat.append({"epoch": ep, "loss": jumlah / len(dl), "val_loss": rugi_val, "val_macro_f1": f1})
+            print(f"  [{tag}] epoch {ep}: loss {jumlah / len(dl):.4f} val_loss {rugi_val:.4f} val_macro_f1 {f1:.4f} "
                   f"({(time.time() - t0) / 60:.1f} mnt)")
             if f1 > terbaik:
                 terbaik, buruk = f1, 0
@@ -218,6 +226,7 @@ class Pelatih:
 class Eksperimen:
     def __init__(self, out, hp, sidik):
         self.out, self.hp, self.sidik, self._pelatih = out, hp, sidik, None
+        self.lr = {}  # {model: lr_bert hasil tuning}
         for d in ("run", "prediksi"):
             (out / d).mkdir(parents=True, exist_ok=True)
 
@@ -227,11 +236,12 @@ class Eksperimen:
             self._pelatih = Pelatih(self.hp)
         return self._pelatih
 
-    def jalankan(self, nama, model, seed, tr, va, uji, simpan_ckpt=False):
+    def jalankan(self, nama, model, seed, tr, va, uji, simpan_ckpt=False, **ganti_hp):
         """uji: {nama_data: DataFrame}. Mengembalikan {nama_data: metrik}."""
         klasik = model in KLASIK
+        hp = {**self.hp, "lr_bert": self.lr.get(model, self.hp["lr_bert"]), **ganti_hp}
         cfg = {"data": self.sidik, "model": model, "seed": seed, "n_latih": len(tr), "n_val": len(va),
-               **({} if klasik else {"hp": self.hp, "model_name": MODEL_NAME})}
+               **({} if klasik else {"hp": hp, "model_name": MODEL_NAME})}
         kunci = "".join(c if c.isalnum() else "_" for c in f"{nama}__{model}__{seed}")
         berkas = self.out / "run" / f"{kunci}.json"
         ckpt = self.out / f"{TRANSFORMER[model][0]}.pt" if simpan_ckpt and not klasik else None
@@ -247,13 +257,13 @@ class Eksperimen:
             f, info = KLASIK[model](tr, va)
             skor, batas = {k: np.asarray(f(d.text)) for k, d in uji.items()}, 0.0
         else:
-            net, riwayat = self.pelatih.latih(TRANSFORMER[model][1], tr, va, seed, f"{nama}/{model}/{seed}")
+            net, riwayat = self.pelatih.latih(TRANSFORMER[model][1], hp, tr, va, seed, f"{nama}/{model}/{seed}")
             info, batas = {"riwayat": riwayat}, 0.5
             skor = {k: self.pelatih.skor(net, self.pelatih.loader(d)) for k, d in uji.items()}
             if ckpt:
                 torch.save(net.state_dict(), ckpt)
                 ckpt.with_name(ckpt.stem + "_config.json").write_text(json.dumps(
-                    {k: self.hp[k] for k in ("lstm_hidden", "dropout", "max_len")}), encoding="utf-8")
+                    {k: hp[k] for k in ("lr_bert", "lstm_hidden", "dropout", "max_len")}), encoding="utf-8")
             del net
             gc.collect()
             torch.cuda.empty_cache()
@@ -289,7 +299,28 @@ def simpan(baris, path):
     print(f"\n--- {path.name} ---\n{d.to_string(index=False)}")
 
 
-# ---------------------------------------------------------------- E1 & E2
+# ---------------------------------------------------------------- tuning, E1 & E2
+def jalankan_tuning(ex, data, model, seed):
+    tr, n = data["train"], TUNING["maks_latih"]
+    if len(tr) > n:
+        tr, _ = train_test_split(tr, train_size=n, stratify=tr.source + tr.label.astype(str), random_state=seed)
+    baris = []
+    for m in model:
+        f1 = {}
+        for lr in TUNING["lr_bert"]:
+            h = ex.jalankan(f"tuning_lr{lr:g}", m, seed, tr, data["val"], {"val": data["val"]},
+                            lr_bert=lr, epochs=min(TUNING["epochs"], ex.hp["epochs"]))["val"]
+            f1[lr] = h["macro_f1"]
+            p = ex.prediksi(f"tuning_lr{lr:g}", m, seed, "val")
+            lo, hi = selang_bootstrap(p.label.to_numpy(), [p.prediksi.to_numpy()])
+            baris.append({"model": m, "lr_bert": f"{lr:g}", **{f"val_{k}": h[k] for k in ("macro_f1", "recall_valid", "recall_hoaks")},
+                          "ci_bawah": lo, "ci_atas": hi})
+        ex.lr[m] = max(f1, key=f1.get)
+        for b in baris[-len(f1):]:
+            b["terpilih"] = "ya" if b["lr_bert"] == f"{ex.lr[m]:g}" else ""
+    simpan(baris, ex.out / "tuning_lr.csv")
+
+
 def jalankan_e1(ex, data, model, seeds):
     uji = {"test": data["test"], "uji_klaim": data["uji_klaim"]}
     baris, per_sumber, selisih = [], [], []
@@ -369,10 +400,19 @@ def main():
     print({k: len(d) for k, d in data.items()}, "| seed", seeds, "| hasil:", out)
 
     ex = Eksperimen(out, hp, sidik)
+    dipakai = (a.model_e1 if "e1" in a.eksperimen else []) + (a.model_e2 if "e2" in a.eksperimen else [])
+    if perlu_tuning := [m for m in TRANSFORMER if m in dipakai]:
+        jalankan_tuning(ex, data, perlu_tuning, seeds[0])
     if "e1" in a.eksperimen:
         jalankan_e1(ex, data, a.model_e1, seeds)
     if "e2" in a.eksperimen:
         jalankan_e2(ex, data, a.model_e2, seeds)
+    try:
+        from grafik_v2 import buat_semua
+        buat_semua(out)
+    except Exception as e:  # hasil training sudah tersimpan, jadi jangan sampai gagal karena gambar
+        print(f"\n[PERINGATAN] Grafik gagal dibuat ({type(e).__name__}: {e}). Hasil training aman; "
+              f"coba lagi dengan: python training/grafik_v2.py --hasil \"{out}\"")
     print("\nSELESAI. Hasil utama: baris data = uji_klaim di ringkasan_e1.csv, dan ringkasan_e2.csv")
 
 
