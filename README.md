@@ -9,16 +9,19 @@ dengan membandingkan model klasik, IndoBERT, dan model hybrid **IndoBERT + BiLST
 ```
 ├── training/
 │   ├── gabung_dataset.py            # menggabungkan & membersihkan dataset mentah -> merged/
+│   ├── gabung_dataset_v2.py         # dataset versi 2 (label & kebocoran diperbaiki) -> merged_v2/
 │   ├── training_deteksi_hoaks.py    # training & evaluasi semua model (Python)
+│   ├── training_v2.py               # training & evaluasi dataset versi 2
 │   └── training_deteksi_hoaks.ipynb # isi sama, versi notebook
 ├── Dataset Certan Fake News/
-│   └── merged/                      # train.csv, val.csv, test.csv, ringkasan.txt
+│   ├── merged/                      # versi 1: train.csv, val.csv, test.csv, ringkasan.txt
+│   └── merged_v2/                   # versi 2: idem + uji_klaim.csv (tidak ada di repo)
 └── requirements.txt
 ```
 
 ## Dataset
 
-76.134 data hasil gabungan 8 dataset publik hoaks Indonesia
+76.134 data hasil gabungan 7 dataset publik hoaks Indonesia
 (TurnBackHoax, Komdigi, CNN/Kompas/Tempo/Antara/Detik, IDNHoaxCorpus, Indonesia Political Hoax, dll.).
 
 | Split | Jumlah | Valid (1) | Hoaks (0) |
@@ -32,6 +35,31 @@ Rincian pembersihan dan jumlah per sumber ada di `Dataset Certan Fake News/merge
 
 Data mentah tidak disimpan di repo karena ukurannya besar. Untuk membuat ulang `merged/`,
 letakkan data mentah di `Dataset Certan Fake News/` lalu jalankan `python training/gabung_dataset.py`.
+
+## Dataset versi 2 (`merged_v2/`)
+
+Versi 1 punya masalah yang membuat skor test terlalu tinggi: panjang teks membocorkan label, sebagian teks di test
+hampir sama dengan teks di train, dan sebagian klarifikasi TurnBackHoax yang benar ikut dilabeli hoaks. Versi 2 memperbaikinya:
+
+- label TurnBackHoax mengikuti penanda di judul (`[SALAH]`, `[BENAR]`, dll.); yang ambigu dibuang
+- teks yang mirip selalu berada di split yang sama, dan yang hampir sama dibuang
+- panjang teks valid disamakan dengan panjang teks hoaks, dan jejak khas media dihapus
+
+| Berkas | Jumlah | Valid (1) | Hoaks (0) |
+|---|---|---|---|
+| `train.csv` | 49.204 | 29.255 | 19.949 |
+| `val.csv` | 6.177 | 3.658 | 2.519 |
+| `test.csv` | 6.123 | 3.649 | 2.474 |
+| `uji_klaim.csv` | 506 | 253 | 253 |
+
+`uji_klaim.csv` berisi klaim yang sudah diperiksa pemeriksa fakta. Setiap situs punya jumlah valid dan hoaks yang sama,
+sehingga label tidak bisa ditebak dari sumbernya. **Ini data uji utama.**
+
+**Keterbatasan:** di train/val/test, sebagian besar sumber masih hanya berisi satu label. Skor di `test.csv` karena itu
+tetap terlalu optimistis dan harus dilaporkan bersama hasil `uji_klaim.csv` dan uji lintas sumber (E2).
+
+Folder ini tidak ada di repo karena sebagian sumber tambahannya tidak mencantumkan lisensi. Buat dengan
+`python training/gabung_dataset_v2.py` (butuh data mentah), atau minta salinannya ke anggota tim.
 
 ## Model
 
@@ -58,6 +86,15 @@ Disarankan memakai GPU. Hasil (tabel perbandingan, grafik, checkpoint model) ter
 tmux new -s hoaks
 python training/training_deteksi_hoaks.py 2>&1 | tee log_training.txt
 ```
+
+**Dataset versi 2** (salin dulu `merged_v2/` ke server):
+```bash
+python training/training_v2.py --cek     # uji cepat, pastikan semua jalan
+tmux new -s hoaks_v2
+python -u training/training_v2.py 2>&1 | tee training/hasil_training/log_v2.txt
+```
+Hasil ada di `training/hasil_training/v2/`: rata-rata 3 seed, recall valid dan hoaks, serta uji lintas sumber.
+Kalau terputus, jalankan perintah yang sama; bagian yang sudah selesai dilewati.
 
 **Google Colab:** upload folder `merged` ke `MyDrive/certan/merged`, buka `training/training_deteksi_hoaks.ipynb`,
 pilih runtime GPU, lalu *Run all*.
