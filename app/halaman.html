@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cek Hoaks</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600;6..72,800&family=Schibsted+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --tinta: #1c1917; --redup: #645d57; --garis: #d9d3cb; --kertas: #fffdf8; --koran: "Newsreader", Georgia, "Times New Roman", serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { padding: clamp(28px, 7vh, 72px) 24px; background: #f4f1ec; color: var(--tinta); font: 400 18px/1.5 var(--koran); }
+  main { max-width: 740px; margin: 0 auto; padding: 30px 48px 44px; background: var(--kertas); box-shadow: 0 0 0 1px #1c19171f, 0 18px 50px -12px #1c19174d; }
+  header { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 9px; border-bottom: 5px double var(--tinta); font-size: 16px; }
+  header strong { font-weight: 800; }
+  h1 { margin: 26px 0 22px; font-size: clamp(38px, 7.4vw, 62px); font-weight: 800; line-height: .98; letter-spacing: -.03em; text-wrap: balance; }
+  /* kolom koran: garisnya ikut bergulir bersama teks */
+  textarea { display: block; width: 100%; height: 195px; min-height: 99px; max-height: 60vh; padding: 0 2px; resize: vertical; font: 400 20px/32px var(--koran); color: inherit;
+    text-align: justify; hyphens: auto; border: 0; border-block: 2px solid var(--tinta); border-radius: 0; outline: 0; caret-color: #b91c1c;
+    background: repeating-linear-gradient(transparent 0 31px, var(--garis) 31px 32px) local; }
+  textarea::placeholder { color: var(--redup); font-style: italic; opacity: 1; }
+  textarea:focus { border-color: #b91c1c; }
+  button { margin: 21px 5px 0; padding: 9px 26px 10px; font: 800 21px/1.3 var(--koran); color: var(--kertas); background: var(--tinta); border: 0; outline: 2px solid var(--tinta); outline-offset: 3px; cursor: pointer; }
+  button:hover, button:focus-visible { background: #b91c1c; outline-color: #b91c1c; }
+  button:disabled { opacity: .55; cursor: default; }
+  #hasil { display: grid; grid-template-columns: auto 1fr; gap: 6px 32px; align-items: center; margin-top: 32px; padding-top: 28px; border-top: 1px solid var(--tinta); }
+  #hasil p { text-wrap: pretty; }
+  #hasil .kecil { font-size: 16px; line-height: 1.45; color: var(--redup); }
+  a { color: inherit; }
+  h2 { grid-row: span 2; padding: 5px 16px 7px; font: 700 26px/1.15 "Schibsted Grotesk", system-ui, sans-serif; border: 4px solid; border-radius: 7px; margin-left: 5px; transform: rotate(-5deg); }
+  #hasil:not([hidden]) h2 { animation: cap .22s cubic-bezier(.3, 0, .6, 1); }
+  @keyframes cap { from { opacity: 0; transform: rotate(-11deg) scale(1.7); } }
+  h2:empty, h2:empty ~ .kecil { display: none; }
+  h2:empty + p { grid-column: span 2; }
+  [data-hasil="hoaks"] h2 { color: #b91c1c; }
+  [data-hasil="valid"] h2 { color: #15703a; }
+  [data-hasil="belum pasti"] h2 { color: #935c00; }
+  #hasil[hidden] { display: none; }
+  @media (max-width: 640px) {
+    body { padding: 0; background: var(--kertas); }
+    main { padding: 20px 20px 32px; box-shadow: none; }
+    button { width: calc(100% - 10px); }
+    #hasil { grid-template-columns: 1fr; gap: 14px; }
+    h2 { grid-row: auto; justify-self: start; margin: 2px 0 6px 5px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #hasil:not([hidden]) h2 { animation: none; } }
+
+  /* latar: potongan berita berserakan di bawah lembar koran */
+  #latar { position: fixed; inset: 0; z-index: -1; overflow: hidden; opacity: .27; pointer-events: none; user-select: none; }
+  #dinding { height: calc(100vh + 420px); margin: -50px; columns: 236px; column-gap: 0; column-fill: auto; }
+  #dinding > div { position: relative; break-inside: avoid; width: 250px; margin-bottom: -6px; padding: 14px 16px 16px; background: var(--kertas); border: 1px solid #a8a29b; box-shadow: 0 6px 16px #1c191759; }
+  #latar small { display: block; padding-bottom: 6px; border-bottom: 1px solid #57504a; font-size: 11px; line-height: 1.3; }
+  #latar b { display: block; margin: 9px 0 10px; font: 700 19px/1.18 var(--koran); }
+  #latar i { display: block; height: 62px; background: repeating-linear-gradient(#a8a29b 0 2px, transparent 2px 7px); }
+  #latar .koran i { mask-image: linear-gradient(90deg, #000 47%, transparent 0 53%, #000 0); }
+  #latar .koran.foto::after { content: ""; display: block; height: 96px; margin-top: 10px; background: radial-gradient(circle, #57504a 28%, transparent 32%) 0 0/5px 5px, linear-gradient(160deg, #d6d1ca, #8d867f); }
+  #latar .tv { padding: 0; background: #38322d; border: 6px solid #1c1917; border-radius: 6px; }
+  #latar .tv svg { display: block; width: 100%; }
+  #latar .tv small { position: absolute; left: 0; bottom: 100%; padding: 3px 9px; color: #fff; background: #b91c1c; border: 0; font-weight: 700; }
+  #latar .tv span { position: relative; display: block; background: var(--kertas); }
+  #latar .tv b { margin: 0; padding: 8px 10px 9px; font: 700 15px/1.2 "Schibsted Grotesk", system-ui, sans-serif; }
+  #latar .hoaks { border-radius: 12px; }
+  #latar .hoaks small { padding: 5px 0 5px 34px; border: 0; }
+  #latar .hoaks small::before { content: ""; position: absolute; left: 16px; top: 13px; width: 24px; height: 24px; border-radius: 50%; background: #a8a29b; }
+  #latar .hoaks b { font: 500 16px/1.3 "Schibsted Grotesk", system-ui, sans-serif; }
+  #latar .hoaks i { height: 24px; }
+  #latar .hoaks::after { content: "HOAKS"; position: absolute; right: 12px; bottom: 12px; padding: 1px 8px; color: #b91c1c; background: var(--kertas); border: 3px solid; border-radius: 5px; font-weight: 700; transform: rotate(-7deg); }
+  @media (max-width: 1099px) { #latar { display: none; } }
+</style>
+</head>
+<body>
+<div id="latar" aria-hidden="true"><div id="dinding"></div></div>
+<main>
+  <header><strong>Cek Hoaks</strong><time id="tanggal"></time></header>
+  <h1>Berita ini hoaks atau bukan?</h1>
+  <form id="form">
+    <textarea id="teks" aria-label="Teks berita" placeholder="Tulis atau tempel beritanya di sini" spellcheck="false" lang="id" maxlength="20000" required autofocus></textarea>
+    <button>Periksa</button>
+  </form>
+  <section id="hasil" aria-live="polite" hidden>
+    <h2></h2>
+    <p></p>
+    <p class="kecil">Model hanya menilai gaya tulisan, bukan mengecek faktanya, dan sering keliru pada klaim pendek.
+      Pastikan lagi di situs cek fakta seperti <a href="https://turnbackhoax.id" target="_blank" rel="noopener">turnbackhoax.id</a>.</p>
+  </section>
+</main>
+<script>
+const form = document.getElementById('form'), teks = document.getElementById('teks'), hasil = document.getElementById('hasil');
+const tombol = form.querySelector('button');
+document.getElementById('tanggal').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const judul = { hoaks: 'Cenderung hoaks', valid: 'Cenderung valid', 'belum pasti': 'Belum pasti' };
+const persen = p => p > .999 ? 'lebih dari 99,9%' : (p * 100).toFixed(1).replace('.', ',') + '%';
+
+function tampil(isi, jenis = '') {
+  hasil.dataset.hasil = jenis;
+  hasil.querySelector('h2').textContent = judul[jenis] || '';
+  hasil.querySelector('p').textContent = isi;
+  hasil.hidden = false;
+}
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  tombol.disabled = true; tombol.textContent = 'Memeriksa…';
+  try {
+    const r = await fetch('/api/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: teks.value }) });
+    const d = await r.json();
+    if (!r.ok) tampil(typeof d.detail === 'string' ? d.detail : 'Teksnya tidak bisa diperiksa.');
+    else tampil(`Skor model: ${persen(Math.max(d.prob_hoaks, d.prob_valid))} ${d.prob_hoaks > d.prob_valid ? 'hoaks' : 'valid'}. ${d.catatan || ''}`, d.hasil);
+  } catch { tampil('Server tidak bisa dihubungi. Coba lagi sebentar.'); }
+  tombol.disabled = false; tombol.textContent = 'Periksa';
+});
+
+teks.addEventListener('input', () => { hasil.hidden = true; });
+teks.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
+
+// Judul asli dari dataset. Yang tanpa nama media adalah hoaks dari TurnBackHoax.
+const berita = [
+  ['Kompas', 'PLN: Sistem Kelistrikan Jakarta Pulih 100 Persen'],
+  ['', 'Garam Dapur Mengandung Serpihan Kaca'],
+  ['Detik', 'Arus Mudik Tembus 270 Ribu Kendaraan, Tertinggi Sepanjang Sejarah!', 'tv'],
+  ['Antara', 'BI jajaki cagar budaya De Javasche Bank jadi museum di Surabaya', 'foto'],
+  ['', 'Kota Malang Runtuh Akibat Gempa 9,8 Magnitudo'],
+  ['Kompas', 'Wamentan: Stok Beras RI Tembus 5 Juta Ton, Tertinggi Sepanjang Sejarah', 'tv'],
+  ['Detik', 'Pedasnya Harga Cabai Tembus Rp120.000 per Kilogram', 'foto'],
+  ['', 'DBD Sembuh Hanya Dengan Minum Jus Daun Pepaya Mentah'],
+  ['Antara', 'Mudik sambil berwisata di jalur Pantai Selatan Jawa'],
+  ['Kompas', 'Update Harga LPG 12 Kg dan 5,5 Kg di Seluruh Provinsi', 'tv'],
+  ['', 'Perpanjangan SIM dan Pengurusan BPKB Gratis Mulai Januari 2026'],
+  ['Detik', 'Cuaca Jabodetabek Panasnya Bikin Emosi, Sampai Kapan? Ini Prediksi BMKG'],
+  ['Antara', 'China luncurkan layanan transportasi hewan peliharaan di kereta cepat', 'foto'],
+  ['', 'LPG Ukuran 3 KG Bocor Berisikan Air Dingin, Bukan Gas'],
+  ['Kompas', 'Cegah Campak di Sekolah, Kemenkes Minta Anak Sakit Tinggal di Rumah'],
+  ['Detik', '52 Ribu Penumpang Kereta Tiba di Jakarta, Lebih Banyak Dibanding Mudik', 'tv'],
+  ['Antara', 'Peneliti Prancis teliti sejarah geologi di Museum Lambung Mangkurat'],
+  ['', 'Solusi Kebocoran Gas Elpiji: Gunakan Air dan Pukul Katupnya'],
+  ['Kompas', 'Gunungan Sampah di Pasar Kramat Jati Capai 6.970 Ton, Ini Penyebabnya', 'foto'],
+  ['', 'Labuan Bajo Baru Saja Diguncang Gempa 10,9 Magnitudo'],
+  ['Detik', 'Viral Whoosh Berhenti Mendadak di Kopo Gara-gara Seng Masuk Rel', 'tv'],
+  ['Antara', 'Sejumlah pemudik mampir untuk berburu batik di Pekalongan', 'foto'],
+  ['', 'Penularan HIV Melalui Tester Lipstik'],
+  ['Kompas', 'Stasiun JIS Beroperasi 2 Bulan Lagi, Warga: Tak Perlu Lagi Naik Ojek ke Ancol'],
+  ['Detik', 'Harga Emas Antam Hari Ini Naik atau Turun?'],
+  ['', 'Kuat puasa, sahur cukup segelas oralit dan segelas air putih'],
+  ['Kompas', 'ASDP Catat 2,5 Juta Penumpang di Puncak Mudik Lebaran 2026', 'tv'],
+  ['Antara', 'Membangun jalur kereta api di Sumatera-Sulawesi', 'foto'],
+  ['', 'Gelombang Dahsyat di Laut Selatan Berpotensi Tsunami'],
+  ['Detik', 'Kemenkes Ungkap Kelompok yang Sebaiknya Pakai Masker saat Mudik Lebaran'],
+  ['', 'Lampung Hancur Berkeping-Keping Akibat Gempa Beruntun pada 6 Agustus 2024'],
+  ['Kompas', 'Taspen Life Beri Asuransi Gratis bagi 800 Pemudik Program Mudik BUMN 2026', 'foto'],
+  ['Antara', 'IDAI bagikan tips mudik aman agar anak terhindar dari penyakit menular'],
+  ['Detik', 'Antrean Kendaraan Membludak di SPBU Jelang Kenaikan Harga BBM', 'tv'],
+  ['', 'Ramuan Bawang Putih Buat Pasien Tidak Perlu Pasang Ring Jantung'],
+  ['Kompas', 'KRL Diperkirakan Baru Bisa Melintas ke Stasiun Cikarang Rabu Siang'],
+  ['', 'Bali dan Banyuwangi Hancur Lebur Diterjang Gempa'],
+  ['Antara', 'Eks penebang kayu jadi penggerak ekowisata Desa Sejahtera Astra Nyarai', 'foto'],
+  ['Detik', 'Bansos Beras dan Minyak Goreng Disalurkan, Sudah Capai Segini'],
+  ['Kompas', 'Genjot Energi Hijau, Teknologi HVDC Jadi Kunci Interkoneksi Listrik'],
+];
+const penyiar = '<svg viewBox="0 0 240 112"><path fill="#6b645e" d="M0 0h240v112H0z"/><path fill="#8d867f" d="M150 16h74v50h-74z"/><circle cx="78" cy="44" r="20" fill="#d6d1ca"/><path fill="#d6d1ca" d="M34 112c0-28 18-42 44-42s44 14 44 42z"/></svg>';
+// berserakan: sudut, geser x, geser y; urutannya tetap supaya tampilannya sama setiap dibuka
+const acak = [[-8, -14, 6], [5, 18, -10], [-3, 4, 12], [11, -20, -4], [-12, 12, 8], [3, -8, -14], [7, 22, 4], [-6, -4, -8], [14, 6, 10], [-10, 16, -6], [2, -18, 2]];
+const kartu = ([sumber, judul, bentuk]) => bentuk === 'tv' ? `<div class="tv">${penyiar}<span><small>${sumber}</small><b>${judul}</b></span></div>`
+  : `<div class="${sumber ? 'koran ' + (bentuk || '') : 'hoaks'}"><small>${sumber || 'Diteruskan berkali-kali'}</small><b>${judul}</b><i></i></div>`;
+document.getElementById('dinding').innerHTML = [...berita, ...berita.slice(16), ...berita, ...berita].map(kartu).join('');
+[...document.getElementById('dinding').children].forEach((k, i) => {
+  const [sudut, x, y] = acak[i % acak.length];
+  k.style.transform = `translate(${x}px, ${y}px) rotate(${sudut}deg)`;
+  k.style.zIndex = i * 7 % 5;
+});
+</script>
+</body>
+</html>

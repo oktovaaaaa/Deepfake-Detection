@@ -14,6 +14,9 @@ dengan membandingkan model klasik, IndoBERT, dan model hybrid **IndoBERT + BiLST
 │   ├── training_v2.py               # training & evaluasi dataset versi 2
 │   ├── grafik_v2.py                 # grafik dari hasil training_v2.py
 │   └── training_deteksi_hoaks.ipynb # isi sama, versi notebook
+├── app/
+│   ├── web_deteksi_hoaks.py         # server web (FastAPI)
+│   └── halaman.html                 # tampilan web
 ├── Dataset Certan Fake News/
 │   ├── merged/                      # versi 1: train.csv, val.csv, test.csv, ringkasan.txt
 │   └── merged_v2/                   # versi 2: idem + uji_klaim.csv (tidak ada di repo)
@@ -103,5 +106,29 @@ Kalau terputus, jalankan perintah yang sama; bagian yang sudah selesai dilewati.
 Grafik (kurva training, tuning, perbandingan model, confusion matrix, ROC/PR, lintas sumber) dibuat otomatis di
 `training/hasil_training/v2/grafik/`. Untuk membuat ulang tanpa training: `python training/grafik_v2.py`.
 
+### Hasil dataset versi 2
+
+Rata-rata 3 seed untuk model IndoBERT. Learning rate terpilih dari data validasi: 3e-5 untuk keduanya.
+
+| Model | Akurasi test | Macro-F1 test | Akurasi `uji_klaim` | Macro-F1 `uji_klaim` |
+|---|---|---|---|---|
+| TF-IDF + LogReg | 0,937 | 0,935 | 0,615 | 0,589 |
+| TF-IDF + SVM | 0,944 | 0,942 | 0,627 | **0,607** |
+| IndoBERT | 0,967 | **0,966** | 0,607 | 0,564 |
+| IndoBERT + BiLSTM | 0,967 | 0,965 | 0,625 | 0,591 |
+
+- BiLSTM tidak menambah skor di test. Di `uji_klaim` selisihnya kecil dan selang kepercayaannya tumpang tindih.
+- Di klaim baru semua model turun jauh. IndoBERT + BiLSTM mengenali 91% klaim hoaks, tetapi hanya 34% klaim benar.
+
 **Google Colab:** upload folder `merged` ke `MyDrive/certan/merged`, buka `training/training_deteksi_hoaks.ipynb`,
 pilih runtime GPU, lalu *Run all*.
+
+## Web
+
+```bash
+python -m uvicorn app.web_deteksi_hoaks:app --port 8001
+```
+
+Buka `http://localhost:8001`. Butuh `indobert_bilstm.pt` dan `indobert_bilstm_config.json` di `training/hasil_training/v2/`
+(tidak ada di repo karena ukurannya sekitar 500 MB). Jalan juga tanpa GPU.
+Skor di bawah 99% ditampilkan sebagai "Belum pasti", karena di rentang itu tebakan model hampir sama dengan menebak acak.
